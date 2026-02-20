@@ -14,7 +14,8 @@ from sklearn.metrics import (
     accuracy_score, 
     precision_recall_fscore_support, 
     confusion_matrix, 
-    ConfusionMatrixDisplay
+    ConfusionMatrixDisplay,
+    classification_report # Added requirement
 )
 from src.data_processor import load_and_preprocess_data
 
@@ -45,6 +46,7 @@ client = MlflowClient()
 def train_model(dataset_name: str, C: float = 1.0, penalty: str = 'l2', random_state: int = 42):
     plot_filename = "confusion_matrix.png"
     scaler_path = "scaler.pkl"
+    report_filename = "classification_report.txt" # Added requirement
     
     try:
         # 1. Data Loading
@@ -67,7 +69,7 @@ def train_model(dataset_name: str, C: float = 1.0, penalty: str = 'l2', random_s
             lr.fit(X_train, y_train)
             y_pred = lr.predict(X_test)
             
-            # 4. Signatures & Schema (Senior Level Requirement)
+            # 4. Signatures & Schema
             signature = infer_signature(X_test, y_pred)
 
             # 5. Logging
@@ -76,7 +78,7 @@ def train_model(dataset_name: str, C: float = 1.0, penalty: str = 'l2', random_s
             metrics = compute_metrics(y_test, y_pred)
             mlflow.log_metrics(metrics)
 
-            # Log Model & Register immediately as per project instructions
+            # Log Model & Register immediately
             mlflow.sklearn.log_model(
                 sk_model=lr,
                 artifact_path="model",
@@ -94,7 +96,13 @@ def train_model(dataset_name: str, C: float = 1.0, penalty: str = 'l2', random_s
             plt.savefig(plot_filename)
             plt.close(fig)
 
+            # 6.1 Artifact Generation (Classification Report) - Added requirement
+            report = classification_report(y_test, y_pred)
+            with open(report_filename, "w") as f:
+                f.write(report)
+
             mlflow.log_artifact(plot_filename, artifact_path="evaluation")
+            mlflow.log_artifact(report_filename, artifact_path="evaluation") # Added requirement
             mlflow.log_artifact(scaler_path, artifact_path="preprocessing_artifacts")
             
             logger.info(f"Run completed. ID: {run.info.run_id}")
@@ -140,14 +148,21 @@ def train_model(dataset_name: str, C: float = 1.0, penalty: str = 'l2', random_s
             archive_existing_versions=True
         )
 
-        logger.info(f"Promoted version {best_version} to Production")
+        # 8. Add Required Metadata - Added requirement
+        client.update_registered_model(
+            name="ClassificationModel",
+            description="Production-grade Logistic Regression model tracked via MLflow."
+        )
+        client.set_registered_model_tag(name="ClassificationModel", key="task", value="classification")
+
+        logger.info(f"Promoted version {best_version} to Production with tags and description.")
 
     except Exception as e:
         logger.error(f"Pipeline failed: {e}", exc_info=True)
         raise
     finally:
-        # Cleanup local storage
-        for temp_file in [plot_filename, scaler_path]:
+        # Cleanup local storage (added report to cleanup list)
+        for temp_file in [plot_filename, scaler_path, report_filename]:
             if os.path.exists(temp_file):
                 os.remove(temp_file)
 
