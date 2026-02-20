@@ -1,0 +1,21 @@
+# Git History (Reduces image size)
+.git
+.gitignore
+
+# Environments & Secrets (CRITICAL: Never bake local secrets into an image)
+.env
+venv/
+env/
+.venv/
+
+# Python Cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# MLflow Local Runs (Prevents sending heavy local models to the Docker daemon)
+mlruns/
+mlartifacts/
+mlflow_db/
+*.pkl
+*.png

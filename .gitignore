@@ -1,0 +1,26 @@
+# Environments & Secrets
+.env
+venv/
+env/
+.venv/
+
+# Python Cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# MLflow & Local Artifacts
+mlruns/
+mlartifacts/
+mlflow_db/
+*.pkl
+*.png
+
+# Testing & Editor
+.pytest_cache/
+.coverage
+.vscode/
+.idea/
+experiments/
+mlflow.db
