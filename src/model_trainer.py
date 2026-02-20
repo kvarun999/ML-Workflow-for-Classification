@@ -21,7 +21,6 @@ from src.data_processor import load_and_preprocess_data
 # Standardized logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
-client = MlflowClient()
 
 load_dotenv()
 
@@ -41,6 +40,7 @@ MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5000")
 mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
 EXPERIMENT_NAME = "Classification_Workflows"
 mlflow.set_experiment(EXPERIMENT_NAME)
+client = MlflowClient()
 
 def train_model(dataset_name: str, C: float = 1.0, penalty: str = 'l2', random_state: int = 42):
     plot_filename = "confusion_matrix.png"
@@ -98,6 +98,7 @@ def train_model(dataset_name: str, C: float = 1.0, penalty: str = 'l2', random_s
             mlflow.log_artifact(scaler_path, artifact_path="preprocessing_artifacts")
             
             logger.info(f"Run completed. ID: {run.info.run_id}")
+            current_run_id = run.info.run_id
 
         # 7. Model Registry Promotion Logic
         runs = mlflow.search_runs(
@@ -107,31 +108,39 @@ def train_model(dataset_name: str, C: float = 1.0, penalty: str = 'l2', random_s
             max_results=1
         )
 
-        if not runs.empty:
-            #finding the best run/version and promoting it
-            best_version = None
+        if runs.empty:
+            logger.warning("No runs found for dataset — skipping promotion")
+            return
 
-            best_run_id = runs.iloc[0].run_id
-            logger.info(f"Best Accuracy in Registry: {runs.iloc[0]['metrics.accuracy']} (Run: {best_run_id})")
-            model_versions = client.search_model_versions("name='ClassificationModel'")
+        best_run_id = runs.iloc[0].run_id
+        best_accuracy = runs.iloc[0]["metrics.accuracy"]
 
-            for mv in model_versions:
-                if mv.run_id == best_run_id :
-                    best_version = mv.version
-                    break
+        logger.info(f"Best run from MLflow search → {best_run_id} (accuracy={best_accuracy})")
 
-            if best_version is None:
-                raise ValueError("No model version found for best run")
+        # Find model version linked to that run
+        model_versions = client.search_model_versions("name='ClassificationModel'")
 
-            client.transition_model_version_stage(
-                name="ClassificationModel",
-                version=best_version,
-                stage="Production",
-                archive_existing_versions=True
+        best_version = None
+        for mv in model_versions:
+            if mv.run_id == best_run_id:
+                best_version = mv.version
+                break
+
+        if best_version is None:
+            logger.warning(
+                "Best run does not have a registered model version yet → skipping promotion"
             )
+            return
 
-            logger.info(f"Promoted version {best_version} to production")
+        # Promote ONLY the true best version
+        client.transition_model_version_stage(
+            name="ClassificationModel",
+            version=best_version,
+            stage="Production",
+            archive_existing_versions=True
+        )
 
+        logger.info(f"Promoted version {best_version} to Production")
 
     except Exception as e:
         logger.error(f"Pipeline failed: {e}", exc_info=True)
