@@ -104,7 +104,7 @@ async def make_predictions(data: PredictionInput):
         return {
             "prediction": int(prediction[0]),
             "probability": probabilities[0].tolist(),
-            "status": "success"
+            "status": "ok"
         }
 
     except Exception as e:
