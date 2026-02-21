@@ -1,0 +1,45 @@
+version: "3.8"
+
+services:
+  mlflow_server:
+    image: ghcr.io/mlflow/mlflow:v2.10.2
+    container_name: mlflow_tracker
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./experiments:/app/mlruns
+      - mlflow_db:/app/mlflow_db
+    command: >
+      mlflow server 
+      --backend-store-uri sqlite:///app/mlflow_db/mlflow.db
+      --artifacts-destination /app/mlruns
+      --serve-artifacts
+      --host 0.0.0.0
+      --port 5000
+    networks:
+      - ml_network
+
+  model_api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: inference_service
+    ports:
+      - "8000:8000"
+    environment:
+      # Internal DNS routing
+      - MLFLOW_TRACKING_URI=http://mlflow_server:5000
+      # Matches the exact name registered in model_trainer.py
+      - REGISTERED_MODEL_NAME=ClassificationModel
+      - MODEL_STAGE=Production
+    depends_on:
+      - mlflow_server
+    networks:
+      - ml_network
+
+networks:
+  ml_network:
+    driver: bridge
+
+volumes:
+  mlflow_db:
